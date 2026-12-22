@@ -33,37 +33,57 @@ class ProcessRunner {
 
     Process? process;
     try {
-      int? exitCode;
-      try {
-        process = await Process.start(
-          launchInfo.command.first,
-          launchInfo.command.skip(1).toList(),
-          environment: launchInfo.environment,
-          workingDirectory: launchInfo.workingDirectory,
-          mode: ProcessStartMode.normal,
-        );
+      process = await Process.start(
+        launchInfo.command.first,
+        launchInfo.command.skip(1).toList(),
+        environment: launchInfo.environment,
+        workingDirectory: launchInfo.workingDirectory,
+        mode: ProcessStartMode.normal,
+      );
 
-        stopwatch.start();
+      stopwatch.start();
+      var toolFailed = false;
+      Future<void> forward(Stream<List<int>> stream, IOSink sink) async {
+        const marker = 'compatibility tool failed';
+        var tail = '';
+        const decoder = Utf8Decoder(allowMalformed: true);
+        await for (final chunk in stream.transform(decoder)) {
+          sink.write(chunk);
+          if (!stopwatch.isRunning || toolFailed) continue;
 
-        process.stdout
-            .transform(utf8.decoder)
-            .forEach(stdout.write);
-
-        process.stderr
-            .transform(utf8.decoder)
-            .forEach(stderr.write);
-
-        exitCode = await process.exitCode.timeout(_kTimeout);
-      } on TimeoutException {
-        stopwatch.stop();
-        return ret(true, process);
+          // The failure message can span two or more output chunks.
+          final text = tail + chunk.toLowerCase();
+          toolFailed = text.contains(marker);
+          tail = text.length < marker.length
+              ? text
+              : text.substring(text.length - marker.length + 1);
+        }
       }
 
-      stopwatch.stop();
-      final stdoutRes = await process.stdout.transform(utf8.decoder).join();
-      final stderrRes = await process.stderr.transform(utf8.decoder).join();
-      if (exitCode != 0 && _isCompatToolFailure(exitCode, stdoutRes, stderrRes, stopwatch.elapsed)) {
-        throw Exception('App exited with code $exitCode.');
+      final output = Future.wait([
+        forward(process.stdout, stdout),
+        forward(process.stderr, stderr),
+      ]).then<void>((_) {}, onError: (Object error) {
+        print('Failed to forward application output: $error');
+      });
+
+      try {
+        final exitCode = await process.exitCode.timeout(_kTimeout);
+        if (exitCode != 0) {
+          final elapsed = stopwatch.elapsed;
+          if (elapsed < const Duration(seconds: 1)) {
+            return ret(false, process);
+          }
+          
+          // A child may inherit the pipes and keep them open after the
+          // runtime exits. Never wait beyond the startup window for EOF.
+          await output.timeout(_kTimeout - elapsed, onTimeout: () {});
+          if (toolFailed) return ret(false, process);
+        }
+      } on TimeoutException {
+        // A process still running after the startup window counts as launched.
+      } finally {
+        stopwatch.stop();
       }
     } on ProcessException catch (e) {
       print('Failed to launch app with command ${launchInfo.command}: Invalid runtime executable: $e');
@@ -74,22 +94,6 @@ class ProcessRunner {
     }
 
     return ret(true, process);
-  }
-
-  // TODO: More better checks
-  static bool _isCompatToolFailure(
-    int exitCode,
-    String stdout,
-    String stderr,
-    Duration runTime,
-  ) {
-    if (runTime < const Duration(seconds: 1)) {
-      return true;
-    }
-
-    final toolFailMessage = 'Compatibility tool failed';
-    return stdout.toLowerCase().contains(toolFailMessage.toLowerCase()) ||
-        stderr.toLowerCase().contains(toolFailMessage.toLowerCase());
   }
 
   static Future<List<File>> _rankExecutables(List<File> files) async {
