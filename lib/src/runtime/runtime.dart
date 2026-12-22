@@ -168,6 +168,7 @@ class WineRuntime extends Runtime {
       command: [_getExecutablePath(path), appPath],
       environment: {
         'WINEPREFIX': prefixIdentity.prefixPath,
+        'WINEDLLOVERRIDES': 'winemenubuilder.exe=d',
       },
       workingDirectory: File(appPath).parent.path,
     );
@@ -182,6 +183,7 @@ class WineRuntime extends Runtime {
       environment: {
         'WINEPREFIX': prefixPath.path,
         'WINEARCH': 'win64',
+        'WINEDLLOVERRIDES': 'winemenubuilder.exe=d',
       },
     ).timeout(resultTimeout, onTimeout: () {
       throw TimeoutException('Failed to create Wine prefix at ${prefixPath.path}: Process timed out.', resultTimeout);
@@ -338,6 +340,7 @@ class ProtonRuntime extends Runtime {
         'PROTONPATH': path.path,
         'GAMEID': ?umuDbEntryId,
         'PROTON_ENABLE_WAYLAND': '1',
+        'WINEDLLOVERRIDES': 'winemenubuilder.exe=d',
       },
       workingDirectory: File(appPath).parent.path,
     );
