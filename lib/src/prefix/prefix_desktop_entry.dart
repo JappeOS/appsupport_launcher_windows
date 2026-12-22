@@ -136,13 +136,14 @@ sealed class PrefixDesktopEntry {
     final String rawName = sourceData.name;
     final String description = sourceData.description;
     final String executablePath = sourceData.executableFile.path;
+    final String wmClass = p.basename(executablePath).toLowerCase();
 
-    if (rawName.trim().isEmpty) {
-      throw DesktopEntryException('sourceData.name must not be empty');
+    if (rawName.trim().isEmpty || wmClass.trim().isEmpty) {
+      throw DesktopEntryException('sourceData.name or executable name must not be empty');
     }
 
     final desktopDir = getDesktopEntryDirectory();
-    final fileName = '${_sanitizeFileName(rawName)}.desktop';
+    final fileName = '${_sanitizeFileName(wmClass)}.desktop';
     final deEntry = File(p.join(desktopDir, fileName));
 
     final List<String> execArgv;
@@ -163,7 +164,8 @@ sealed class PrefixDesktopEntry {
       ..writeln('Type=Application')
       ..writeln('Name=${_escapeDesktopString(rawName)}')
       ..writeln('Exec=${_buildExecValue(execArgv)}')
-      ..writeln('Terminal=false');
+      ..writeln('Terminal=false')
+      ..writeln('StartupWMClass=${_escapeDesktopString(wmClass)}');
 
     if (description.trim().isNotEmpty) {
       buffer.writeln('Comment=${_escapeDesktopString(description)}');
