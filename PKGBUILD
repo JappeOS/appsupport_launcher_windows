@@ -1,6 +1,6 @@
 pkgname=appsupport_launcher_windows
-pkgver=1.0.15
-_tag=dev-v1.0.15
+pkgver=1.0.16
+_tag=dev-v1.0.16
 pkgrel=1
 pkgdesc="Windows application support for JappeOS."
 arch=('x86_64')
