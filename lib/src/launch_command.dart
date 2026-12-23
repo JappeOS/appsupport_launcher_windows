@@ -10,16 +10,23 @@ class LaunchCommand {
 
   /// Reads an incoming launch command to a [LaunchCommand] instance.
   factory LaunchCommand.read(List<String> data) {
+    int next = 0;
+
     bool regenerateDesktopEntry = false;
-    if (data.firstOrNull == kParamRegenerateDesktopEntry) {
+    if (data.elementAtOrNull(next) == kParamRegenerateDesktopEntry) {
       regenerateDesktopEntry = true;
+      next++;
     }
+
     String app = "";
-    if (data.firstOrNull == "--") {
-      app = data.elementAtOrNull(1)?.trim() ?? "";
+    if (next == 0 && data.elementAtOrNull(next) == "--") {
+      next++;
+      app = data.elementAtOrNull(next)?.trim() ?? "";
     } else {
-      app = data.firstOrNull?.trim() ?? "";
+      app = data.elementAtOrNull(next)?.trim() ?? "";
+      next++;
     }
+
     return LaunchCommand(regenerateDesktopEntry, app);
   }
 
