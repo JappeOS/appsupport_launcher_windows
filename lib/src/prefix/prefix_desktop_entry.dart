@@ -585,7 +585,7 @@ sealed class _IconExtractor {
 
     final pngPath = '${outputDir.path}/icon.png';
     final pngFile = File(pngPath);
-    await pngFile.writeAsBytes(img.encodePng(best));
+    await pngFile.writeAsBytes(img.encodePng(best, singleFrame: true));
     return pngFile;
   }
 }
