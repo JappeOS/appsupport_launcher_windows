@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
-import 'prefix/prefix_desktop_entry.dart';
 import 'prefix/prefix_identity.dart';
 import 'prefix/prefix_manager.dart';
 import 'prefix/prefix_shortcut_watcher.dart';
@@ -100,60 +99,6 @@ class ProcessRunner {
     return ret(true, process);
   }
 
-  static Future<List<File>> _rankExecutables(List<File> files) async {
-    const badWords = [
-      'uninstall',
-      'unins',
-      'setup',
-      'installer',
-      'install',
-      'update',
-      'updater',
-      'patch',
-      'repair',
-      'modify',
-      'remove',
-      'vc_redist',
-      'vcredist',
-      'dxsetup',
-    ];
-
-    final scored = <_ScoredExe>[];
-
-    for (final file in files) {
-      final stat = await file.stat();
-
-      double score = 0;
-
-      // Newer is better.
-      score += stat.modified.millisecondsSinceEpoch / 1e12;
-
-      // Larger is better.
-      score += stat.size / 1e7;
-
-      // Penalize common installer/uninstaller names.
-      final lower = p.basename(file.path).toLowerCase();
-      if (badWords.any(lower.contains)) {
-        score -= 1000;
-      }
-
-      // Check if path is in program files
-      final path = file.path.toLowerCase();
-      if (path.contains('/program files/')) {
-        score += 100;
-      }
-      if (path.contains('/program files (x86)/')) {
-        score += 100;
-      }
-
-      scored.add(_ScoredExe(file, score));
-    }
-
-    scored.sort((a, b) => b.score.compareTo(a.score));
-
-    return scored.map((e) => e.file).toList();
-  }
-
   final bool launchSuccess;
   final Process? _process;
   final Runtime _runtime;
@@ -209,40 +154,14 @@ class ProcessRunner {
       return true;
     }
 
-    final pathResolver = _runtime.pathResolver;
-    Map<File, File> executablesToSourceLnk = {};
-    await for (final ent in Directory(_prefix.prefixPath)
-        .list(recursive: true, followLinks: false)
-        .handleError((Object error) {
-          print('Desktop file generation: Failed to scan prefix: $error');
-        })) {
-      if (ent is File && p.extension(ent.path).toLowerCase() == '.lnk') {
-        try {
-          final data = await PrefixDesktopEntry.readSourceFile(
-            ent,
-            pathResolver,
-            _prefix,
-          );
-          executablesToSourceLnk[data.executableFile] = ent;
-        } catch (e) {
-          print("Desktop file generation: Skipping invalid lnk file: ${ent.path}: $e");
-        }
-      }
-    }
-
-    if (executablesToSourceLnk.isEmpty) {
-      return false;
-    }
-
-    final first = (await _rankExecutables(executablesToSourceLnk.keys.toList())).first;
     try {
-      await PrefixManager.updateDesktopEntry(
+      await PrefixManager.findAndCreateOrUpdateDesktopEntry(
         _prefix,
-        executablesToSourceLnk[first]!,
-        pathResolver,
+        _runtime.pathResolver,
+        false,
       );
-    } on Exception catch (e) {
-      print("Desktop file generation: Failed to create desktop entry for prefix: $e");
+    } catch (e) {
+      print("Desktop file creation watcher: Failed to create desktop entry for prefix: $e");
       return false;
     }
 
@@ -278,11 +197,4 @@ class ProcessRunner {
     _prefixWatcher = null;
     print('Prefix watcher stopped for ${_prefix.prefixPath}.');
   }
-}
-
-class _ScoredExe {
-  final File file;
-  final double score;
-
-  const _ScoredExe(this.file, this.score);
 }

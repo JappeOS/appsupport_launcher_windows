@@ -7,6 +7,7 @@ import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../constants.dart';
+import '../launch_command.dart';
 import '../runtime/runtime.dart';
 import 'prefix_identity.dart';
 
@@ -148,7 +149,7 @@ sealed class PrefixDesktopEntry {
 
     final List<String> execArgv;
     try {
-      execArgv = await writeLaunchCommand(LaunchCommand(executablePath));
+      execArgv = await LaunchCommand(false, executablePath).write();
     } catch (e) {
       throw DesktopEntryException('Failed to build launch command', e);
     }

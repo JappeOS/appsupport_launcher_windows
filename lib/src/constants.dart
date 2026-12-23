@@ -55,38 +55,6 @@ String getPrefixIdentityFilePath(ApplicationIdentity appIdentity) {
   return p.join(prefixDir, 'prefix.json');
 }
 
-/// Reads an incoming launch command to a [LaunchCommand] instance.
-LaunchCommand readLaunchCommand(List<String> data) {
-  return LaunchCommand(data.firstOrNull ?? "");
-}
-
-/// Writes a launch command from [LaunchCommand] to a [List] of [String].
-Future<List<String>> writeLaunchCommand(LaunchCommand launchData) async {
-  return [await getAppExecutableDirectory(), launchData.appPath];
-}
-
-/// Writes a launch command returned by [writeLaunchCommand] to a string
-/// usable as a command directly.
-Future<String> writeLaunchCommandAsString(LaunchCommand launchData) async {
-  final cmd = await writeLaunchCommand(launchData);
-  String str = "";
-  for (var part in cmd) {
-    if (part.contains(" ")) {
-      part = '"$part"';
-    }
-    str += "$part ";
-  }
-
-  return str.trim();
-}
-
-/// Represents a launch command for this app.
-class LaunchCommand {
-  final String appPath;
-
-  const LaunchCommand(this.appPath);
-}
-
 /// Checks if the [child] path is somewhere inside the [parent] one.
 Future<bool> isReallyInside(Directory parent, FileSystemEntity child) async {
   final parentResolved = await parent.resolveSymbolicLinks();

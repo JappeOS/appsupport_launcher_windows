@@ -4,6 +4,7 @@ import 'dart:io';
 import 'application_identity.dart';
 import 'constants.dart';
 import 'gui_dialog.dart';
+import 'launch_command.dart';
 import 'lock.dart';
 import 'prefix/prefix_identity.dart';
 import 'prefix/prefix_manager.dart';
@@ -36,7 +37,8 @@ sealed class AppSupportLauncherWindows {
         ProcessSignal.sigterm.watch().listen(_handleQuitSignal),
       ];
 
-      final code = await _launchApp(readLaunchCommand(arguments).appPath);
+      final command = LaunchCommand.read(arguments);
+      final code = await _launchApp(command.app, command.regenerateDesktopEntry);
       print("Application or child exiting with code: $code");
       return code;
     } catch (e, stackTrace) {
@@ -57,7 +59,7 @@ sealed class AppSupportLauncherWindows {
 
   /// Launches a program by path. The program must exist and be a valid executable.
   /// Returns the exit code of this or the child app process.
-  static Future<int> _launchApp(String appPath) async {
+  static Future<int> _launchApp(String appPath, bool regenerateDesktopEntries) async {
     final waitForInitDialog = GuiDialog.progress("Launching Windows application...");
     Lock? prefixLock;
 
@@ -72,6 +74,18 @@ sealed class AppSupportLauncherWindows {
       PrefixIdentity prefixIdentity,
     ) async {
       _currentProcess = await ProcessRunner.launch(runtime, appPath, prefixIdentity);
+      if (regenerateDesktopEntries) {
+        try {
+          await PrefixManager.findAndCreateOrUpdateDesktopEntry(
+            prefixIdentity,
+            runtime.pathResolver,
+            true,
+          );
+          print('Desktop entry regenerated successfully.');
+        } catch (e) {
+          print('Failed to regenerate deskop entry: $e');
+        }
+      }
       return _currentProcess!;
     }
 
@@ -80,6 +94,10 @@ sealed class AppSupportLauncherWindows {
       await prefixDir.create(recursive: true);
       await prefixLock?.tryClose();
       prefixLock = await Lock.acquire(prefixDir);
+    }
+
+    if (regenerateDesktopEntries) {
+      print('Prefix desktop entry regeneration will be tried after successful launch.');
     }
 
     try {

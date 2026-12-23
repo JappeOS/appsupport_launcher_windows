@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import '../application_identity.dart';
 import '../constants.dart';
 import '../runtime/runtime.dart';
@@ -54,8 +56,9 @@ sealed class PrefixManager {
   }
 
   /// Creates a new prefix for the given application identity and runtime.
-  /// If a prefix already exists, it will throw an exception unless
-  /// [overwrite] is true.
+  /// If a prefix already exists, it will throw an exception when [mode] equals
+  /// [CreatePrefixMode.createIfNotExists]. It will also throw upon prefix
+  /// creation failure.
   /// [mode] has three options:
   /// - [CreatePrefixMode.createIfNotExists]: Creates a fresh prefix only if a
   ///   current one does not exist.
@@ -149,6 +152,60 @@ sealed class PrefixManager {
     return prefixIdentity.readMetadata(_kMetaKeyDesktopEntry) as String?;
   }
 
+  /// Finds, then creates or updates the desktop entry for the specified [PrefixIdentity].
+  /// Pass [overwrite] if overwriting of previous desktop files is permitted.
+  /// Throws an exception if the prefix directory does not exist,
+  /// [overwrite] equals `false` but desktop entry exists, deleting
+  /// the old file fails, no desktop entry source was found, or if desktop
+  /// entry creation for the new entry fails.
+  static Future<void> findAndCreateOrUpdateDesktopEntry(
+    PrefixIdentity prefixIdentity,
+    RuntimePathResolver pathResolver,
+    [bool overwrite = false]
+  ) async {
+    final prefixPath = Directory(prefixIdentity.prefixPath);
+    if (!await prefixPath.exists()) {
+      throw Exception('Prefix directory does not exist at ${prefixIdentity.prefixPath}.');
+    }
+
+    if (await PrefixManager.getDesktopEntry(prefixIdentity) != null && !overwrite) {
+      throw Exception('Prefix already has a desktop entry at ${prefixIdentity.prefixPath}.');
+    }
+
+    await deleteDesktopEntry(prefixIdentity);
+
+    Map<File, File> executablesToSourceLnk = {};
+    await for (final ent in Directory(prefixIdentity.prefixPath)
+        .list(recursive: true, followLinks: false)
+        .handleError((Object error) {
+          print('Desktop file generation: Failed to scan prefix: $error');
+        })) {
+      if (ent is File && p.extension(ent.path).toLowerCase() == '.lnk') {
+        try {
+          final data = await PrefixDesktopEntry.readSourceFile(
+            ent,
+            pathResolver,
+            prefixIdentity,
+          );
+          executablesToSourceLnk[data.executableFile] = ent;
+        } catch (e) {
+          print("Desktop file generation: Skipping invalid lnk file: ${ent.path}: $e");
+        }
+      }
+    }
+
+    if (executablesToSourceLnk.isEmpty) {
+      throw Exception('Could not find a valid source lnk file for prefix at ${prefixIdentity.prefixPath}.');
+    }
+
+    final first = (await _rankDesktopEntryExecutables(executablesToSourceLnk.keys.toList())).first;
+    await PrefixManager.updateDesktopEntry(
+      prefixIdentity,
+      executablesToSourceLnk[first]!,
+      pathResolver,
+    );
+  }
+
   /// Updates an existing desktop entry for the specified [PrefixIdentity], at
   /// the specific [sourceLnk]. [sourceLnk] needs to point to a valid source file for
   /// a desktop entry, a.k.a an .lnk file.
@@ -218,6 +275,62 @@ sealed class PrefixManager {
     print("Deleted desktop entry for application ${prefixIdentity.identity.name} by ${prefixIdentity.identity.publisher} at $prefixPath.");
     return true;
   }
+
+  /// Ranks the executables of desktop entries by which one is most likely to
+  /// be the main executable that we want to create a desktop entry from.
+  static Future<List<File>> _rankDesktopEntryExecutables(List<File> files) async {
+    const badWords = [
+      'uninstall',
+      'unins',
+      'setup',
+      'installer',
+      'install',
+      'update',
+      'updater',
+      'patch',
+      'repair',
+      'modify',
+      'remove',
+      'vc_redist',
+      'vcredist',
+      'dxsetup',
+    ];
+
+    final scored = <_ScoredExe>[];
+
+    for (final file in files) {
+      final stat = await file.stat();
+
+      double score = 0;
+
+      // Newer is better.
+      score += stat.modified.millisecondsSinceEpoch / 1e12;
+
+      // Larger is better.
+      score += stat.size / 1e7;
+
+      // Penalize common installer/uninstaller names.
+      final lower = p.basename(file.path).toLowerCase();
+      if (badWords.any(lower.contains)) {
+        score -= 1000;
+      }
+
+      // Check if path is in program files
+      final path = file.path.toLowerCase();
+      if (path.contains('/program files/')) {
+        score += 100;
+      }
+      if (path.contains('/program files (x86)/')) {
+        score += 100;
+      }
+
+      scored.add(_ScoredExe(file, score));
+    }
+
+    scored.sort((a, b) => b.score.compareTo(a.score));
+
+    return scored.map((e) => e.file).toList();
+  }
 }
 
 enum CreatePrefixMode {
@@ -230,4 +343,11 @@ enum CreatePrefixMode {
   /// Overwrites a prefix completely: deletes an existing one,
   /// then creates a new one on top.
   overwriteAll,
+}
+
+class _ScoredExe {
+  final File file;
+  final double score;
+
+  const _ScoredExe(this.file, this.score);
 }
