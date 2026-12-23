@@ -23,6 +23,10 @@ class ProcessRunner {
     String appPath,
     PrefixIdentity prefixIdentity,
   ) async {
+    if (!p.isAbsolute(appPath)) {
+      throw ArgumentError("Provided app path must be absolute.");
+    }
+
     final launchInfo = await runtime.getLaunchCommand(appPath, prefixIdentity);
     final stopwatch = Stopwatch();
 
@@ -74,7 +78,7 @@ class ProcessRunner {
           if (elapsed < const Duration(seconds: 1)) {
             return ret(false, process);
           }
-          
+
           // A child may inherit the pipes and keep them open after the
           // runtime exits. Never wait beyond the startup window for EOF.
           await output.timeout(_kTimeout - elapsed, onTimeout: () {});
