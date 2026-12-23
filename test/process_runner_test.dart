@@ -34,6 +34,7 @@ void main() {
       prefixPath: directory.path,
       identity: const ApplicationIdentity(
         name: 'Test',
+        altName: 'test.exe',
         version: '1',
         publisher: 'Test',
         legalTrademarks: '',

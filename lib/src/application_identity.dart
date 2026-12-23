@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 /// Contains all necessary information to identify an application.
 class ApplicationIdentity {
   /// Reads the application identity from the provided appPath.
@@ -20,11 +22,25 @@ class ApplicationIdentity {
     final json = jsonDecode(result.stdout as String) as List;
     final jsonMap = json.first as Map<String, dynamic>;
 
+    String? readField(String key) {
+      final value = jsonMap[key]?.toString().trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    final name = readField('ProductName')
+        ?? readField('FileDescription')
+        ?? readField('InternalName')
+        ?? readField('OriginalFileName')
+        ?? p.basename(appPath);
+
     return ApplicationIdentity(
-      name: jsonMap['ProductName'] as String,
-      version: jsonMap['ProductVersion'].toString(),
-      publisher: jsonMap['CompanyName'] as String,
-      legalTrademarks: jsonMap["LegalTrademarks"] as String? ?? "",
+      name: name.replaceFirst(RegExp(r'\.exe$', caseSensitive: false), ''),
+      altName: p.basename(appPath),
+      version: readField('ProductVersion')
+          ?? readField('FileVersion')
+          ?? '',
+      publisher: readField('CompanyName') ?? '',
+      legalTrademarks: readField('LegalTrademarks') ?? '',
     );
   }
 
@@ -32,6 +48,7 @@ class ApplicationIdentity {
   static ApplicationIdentity decode(Map<String, dynamic> jsonMap) {
     return ApplicationIdentity(
       name: jsonMap['name'] as String,
+      altName: jsonMap['altName'] as String,
       version: jsonMap['version'] as String,
       publisher: jsonMap['publisher'] as String,
       legalTrademarks: jsonMap["legalTrademarks"] as String,
@@ -42,6 +59,7 @@ class ApplicationIdentity {
   static Map<String, dynamic> encode(ApplicationIdentity applicationIdentity) {
     return {
       'name': applicationIdentity.name,
+      'altName': applicationIdentity.altName,
       'version': applicationIdentity.version,
       'publisher': applicationIdentity.publisher,
       'legalTrademarks': applicationIdentity.legalTrademarks,
@@ -49,12 +67,14 @@ class ApplicationIdentity {
   }
 
   final String name;
+  final String altName;
   final String version;
   final String publisher;
   final String legalTrademarks;
 
   const ApplicationIdentity({
     required this.name,
+    required this.altName,
     required this.version,
     required this.publisher,
     required this.legalTrademarks,
@@ -62,6 +82,6 @@ class ApplicationIdentity {
 
   @override
   String toString() {
-    return 'ApplicationIdentity(name: $name, version: $version, publisher: $publisher, legalTrademarks: $legalTrademarks)';
+    return 'ApplicationIdentity(name: $name, altName: $altName, version: $version, publisher: $publisher, legalTrademarks: $legalTrademarks)';
   }
 }

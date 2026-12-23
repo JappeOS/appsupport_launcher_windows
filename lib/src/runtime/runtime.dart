@@ -283,7 +283,8 @@ class ProtonRuntime extends Runtime {
       final id = item["umu_id"];
 
       if (title != _normalizeUmuName(appIdentity.name) &&
-          !normalizedTrademarks.contains(title)) {
+          !normalizedTrademarks.contains(title) &&
+          !_normalizeUmuName(appIdentity.altName).contains(title)) {
         continue;
       }
 
