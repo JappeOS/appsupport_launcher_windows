@@ -46,6 +46,7 @@ class GuiDialog {
       case GuiDialogType.error:
         args = [
           '--error',
+          '--no-markup',
           '--text=$text',
         ];
       // ignore: unreachable_switch_default
